@@ -1,0 +1,11 @@
+{
+  "reserve_gb": 10,
+  "paths": [
+    "music/",
+    "merch/",
+    "avatars/",
+    "art/",
+    "patches/"
+  ],
+  "notes": "This pool reserves internal capacity for ForgeDrive expansion through year 3500."
+}

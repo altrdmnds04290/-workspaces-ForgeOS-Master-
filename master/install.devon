@@ -1,0 +1,75 @@
+#!/bin/bash
+# ForgeOS Installation Script
+# Version: 1.0.0
+# Date: November 9, 2025
+
+# Exit on any error
+set -e
+
+echo "🔥 ForgeOS Installation Starting..."
+
+# Get the current directory where the zip was extracted
+FORGE_ROOT="$PWD"
+
+# Step 1: Setup Directory Structure
+echo "📁 Creating directory structure..."
+mkdir -p "$FORGE_ROOT/secrets"
+mkdir -p "$FORGE_ROOT/logs"
+
+# Step 2: Install Dependencies
+echo "📦 Installing system dependencies..."
+if command -v apt-get &> /dev/null; then
+    sudo apt-get update
+    sudo apt-get install -y nodejs npm docker.io docker-compose
+elif command -v pacman &> /dev/null; then
+    sudo pacman -Syu nodejs npm docker docker-compose
+elif command -v yum &> /dev/null; then
+    sudo yum install -y nodejs npm docker docker-compose
+fi
+
+# Step 3: Setup Permissions
+echo "🔒 Setting up permissions..."
+sudo usermod -aG docker $USER
+sudo systemctl start docker
+sudo systemctl enable docker
+
+# Step 4: Generate Empire Token
+echo "🔑 Generating empire token..."
+openssl rand -base64 32 > "$FORGE_ROOT/secrets/empire.token"
+chmod 600 "$FORGE_ROOT/secrets/empire.token"
+chmod 700 "$FORGE_ROOT/secrets"
+
+# Step 5: Install Node.js Dependencies
+echo "⚙️ Installing Node.js dependencies..."
+npm install
+
+# Step 6: Setup Docker Environment
+echo "🐳 Setting up Docker environment..."
+# Copy package files to docker directory
+cp package*.json docker/
+cp -r src docker/
+cp -r public docker/
+
+# Step 7: Start ForgeOS
+echo "🚀 Starting ForgeOS..."
+docker-compose up --build -d
+
+echo "
+✅ ForgeOS Installation Complete!
+
+Access your system at:
+🌐 Frontend: http://localhost:5173
+🔌 API: http://localhost:3000
+
+To view logs:
+docker-compose logs -f
+
+To stop the system:
+docker-compose down
+
+To restart the system:
+docker-compose up -d
+
+Your empire token is located at:
+$FORGE_ROOT/secrets/empire.token
+"

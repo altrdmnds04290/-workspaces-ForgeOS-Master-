@@ -1,0 +1,5 @@
+#!/bin/bash
+while true; do
+  echo "$(date '+%F %T') soulmirror heartbeat" >> "/home/userland/ForgeOS/logs/soulmirror.log"
+  sleep 120
+done

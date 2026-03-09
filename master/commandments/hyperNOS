@@ -1,0 +1,27 @@
+#!/bin/bash
+set -e
+echo "2025-09-21 04:47:10 ⚡ hyperNOS" >> "/home/userland/ForgeOS/logs/commandments.log"
+
+case "hyperNOS" in
+  rebootForge)
+    # ignition chain (extend as needed)
+    nohup "/home/userland/ForgeOS/scripts/forgeVoice" >> "/home/userland/ForgeOS/logs/voice.log" 2>&1 &
+    ;;
+  killAll)
+    # stop ForgeOS services only (SAFE scope: ForgeOS workspace)
+    pkill -f "/home/userland/ForgeOS/scripts/forgeVoice" || true
+    pkill -f "/home/userland/ForgeOS/forge_watchdog" || true
+    echo "2025-09-21 04:47:10 💀 KillAll executed (ForgeOS scope)" >> "/home/userland/ForgeOS/logs/commandments.log"
+    ;;
+  operationDie)
+    # nuclear wipe within ForgeOS workspace ONLY (protects the rest of phone)
+    pkill -f "/home/userland/ForgeOS/scripts/forgeVoice" || true
+    pkill -f "/home/userland/ForgeOS/forge_watchdog" || true
+    find "/home/userland/ForgeOS" -mindepth 1 -maxdepth 1 ! -name "logs" -exec rm -rf {} + || true
+    echo "2025-09-21 04:47:10 🧨 OperationDie wiped ForgeOS workspace (except logs)" >> "/home/userland/ForgeOS/logs/commandments.log"
+    ;;
+  *)
+    # default: heartbeat only
+    echo "2025-09-21 04:47:10 hyperNOS completed" >> "/home/userland/ForgeOS/logs/commandments.log"
+    ;;
+esac

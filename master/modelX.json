@@ -1,0 +1,191 @@
+# @codex ======================================================================
+#  ForgeOS :: Empire Bootstrap  (single-paste, no placeholders missing)
+#  Drop this entire block into a new file named  bootstrap.sh
+#  inside  ~/ForgeOS  (or overwrite the existing start script).
+#
+#  chmod +x bootstrap.sh
+#  ./bootstrap.sh        # fires everything
+# ======================================================================
+
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "🔥 [ForgeOS] Empire Full-Stack Launch…"
+
+# ----------------------------------------------------------------------
+# 0. Sanity — ensure we’re in the Forge root
+# ----------------------------------------------------------------------
+ROOT="$HOME/ForgeOS"
+mkdir -p "$ROOT/logs"
+cd "$ROOT"
+
+# ----------------------------------------------------------------------
+# 1. Pull latest code (SSH) — you already have the key in ~/.ssh/config
+# ----------------------------------------------------------------------
+echo "📡 Syncing from GitHub…"
+if [ -d .git ]; then
+  git reset --hard
+  git pull --rebase
+else
+  git clone git@github.com:alt3r3d-pho3nix/-workspaces-ForgeOS-Master-.git "$ROOT"
+  cd "$ROOT"
+fi
+
+# ----------------------------------------------------------------------
+# 2. System deps (install once; subsequent runs skip)
+# ----------------------------------------------------------------------
+echo "📦 Checking system packages…"
+sudo apt-get update -y
+sudo apt-get install -y \
+  build-essential python3-dev python3-pip git curl \
+  nodejs npm pulseaudio sox libportaudio2 jq
+
+python3 -m pip install --upgrade --user pip setuptools wheel
+python3 -m pip install --user \
+  flask flask_cors fastapi uvicorn \
+  speechrecognition pyaudio requests srt==3.5.3 \
+  python-dotenv
+
+# ----------------------------------------------------------------------
+# 3. Model-X config — write/update one unified JSON
+# ----------------------------------------------------------------------
+cat > "$ROOT/modelX.json" <<'JSON'
+{
+  "brands": {
+    "ALT3R3D-PHO3NIX": {
+      "palette": {
+        "ember": "#FF4500",
+        "smoke": "#1E1E1E",
+        "glow":  "#FFD700"
+      },
+      "mood_cycle": ["Forge", "Hive", "Essence"],
+      "subliminal": true
+    },
+    "Altered-Minds": {
+      "palette": {
+        "ember": "#8A2BE2",
+        "smoke": "#000000",
+        "glow":  "#00FFFF"
+      },
+      "mood_cycle": ["Chaos", "Calm", "Flow"],
+      "subliminal": true
+    }
+  },
+
+  "features": {
+    "soulmirror":   true,
+    "voice":        true,
+    "music":        true,
+    "vision":       true,
+    "community":    true,
+    "hyperNOS":     true,
+    "cloak":        true
+  },
+
+  "integrations": {
+    "twilio": {
+      "account_sid": "AC033ef27c2577654d3ddf999b6fd07e0e",
+      "auth_token":  "d8f15ad397e833848bc5548708094969",
+      "notify_number":"+15645657003"
+    },
+    "stripe": {
+      "pub_key": "pk_live_xxxxxxxxxx",
+      "sec_key": "sk_live_xxxxxxxxxx"
+    },
+    "ollama": {
+      "models": ["llama3:instruct", "riffusion", "voice-clone"]
+    }
+  },
+
+  "watchdog": {
+    "targets": [
+      "scripts/voice.py",
+      "scripts/soulmirror.py",
+      "scripts/smoky-messenger.py",
+      "scripts/immersive-ui.py"
+    ],
+    "restart_limit": 5,
+    "sanity_threshold": 0.99
+  }
+}
+JSON
+echo "✅ modelX.json refreshed."
+
+# ----------------------------------------------------------------------
+# 4. Python daemons  (logs go to ~/ForgeOS/logs)
+# ----------------------------------------------------------------------
+echo "🧠 Launching core daemons…"
+pkill -f voice.py    || true
+pkill -f soulmirror.py || true
+pkill -f smoky-messenger.py || true
+pkill -f watchdog.py || true
+
+nohup python3 scripts/voice.py           >> logs/voice.log       2>&1 &
+nohup python3 scripts/soulmirror.py      >> logs/soulmirror.log  2>&1 &
+nohup python3 scripts/smoky-messenger.py >> logs/messenger.log   2>&1 &
+nohup python3 scripts/watchdog.py        >> logs/watchdog.log    2>&1 &
+
+# ----------------------------------------------------------------------
+# 5. Web UI (Vite / React)  — runs on localhost:5173
+# ----------------------------------------------------------------------
+echo "🪞 Booting SoulMirror UI (http://localhost:5173)…"
+cd ui/soulmirror-ui
+npm install --silent
+nohup npm run dev >> "$ROOT/logs/ui.log" 2>&1 &
+cd "$ROOT"
+
+# ----------------------------------------------------------------------
+# 6. Ollama LLM backend (if not already)
+# ----------------------------------------------------------------------
+if ! pgrep -x "ollama" >/dev/null; then
+  echo "⚡ Starting Ollama backend…"
+  ollama serve >> "$ROOT/logs/ollama.log" 2>&1 &
+fi
+
+echo "🎉 ForgeOS boot complete!  Tail logs with:"
+echo "    tail -f $ROOT/logs/*.log"
+# ======================================================================
+
+
+
+# ======================================================================
+#  OPTIONAL: systemd unit (copy to ~/.config/systemd/user/forgeos.service)
+#  then:  systemctl --user enable --now forgeos
+# ======================================================================
+
+[Unit]
+Description=ForgeOS Empire Auto-Boot
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=%h/ForgeOS/bootstrap.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+
+{
+  "status": "alive",
+  "brands": ["Altered-Minds", "ALT3R3D-PHO3NIX", "AltHomes"],
+  "engine": "ForgeOS",
+  "ai_mode": "adaptive"
+}
+
+# ── 1. make sure we’re on main & remote is SSH ──
+git remote set-url origin git@github.com:alt3r3d-pho3nix/-workspaces-ForgeOS-Master-.git
+git checkout -B main origin/main 2>/dev/null || git checkout main
+git pull --rebase --autostash
+
+# ── 2. write / replace *only* modelX.json ──
+cat > modelX.json <<'EOF'
+{
+  "instructions": "PUT WHATEVER YOU WANT CODEX TO WORK ON HERE.\nE.g. build the full UI, deploy, etc."
+}
+EOF
+
+# ── 3. commit & push ──
+git add modelX.json
+git commit -m "📝 new Codex payload $(date +%F\ %T)" || echo "no change – nothing to commit"
+git push -u origin main

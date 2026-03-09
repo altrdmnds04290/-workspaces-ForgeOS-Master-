@@ -1,0 +1,92 @@
+#!/bin/bash
+# ForgeOS Installation Script
+# Version: 1.0.0
+# Date: 2025-11-09
+
+# === Step 1: Create Installation Directory ===
+BASE_DIR="/opt/ForgeOS"
+mkdir -p $BASE_DIR
+cd $BASE_DIR
+
+# === Step 2: Install Prerequisites ===
+sudo apt update
+sudo apt install -y nodejs npm docker.io docker-compose openssl
+
+# Add user to docker group
+sudo usermod -aG docker $USER
+newgrp docker
+
+# === Step 3: Create Directory Structure ===
+mkdir -p $BASE_DIR/secrets
+mkdir -p $BASE_DIR/logs
+mkdir -p $BASE_DIR/data
+
+# === Step 4: Generate Security Token ===
+openssl rand -base64 32 > $BASE_DIR/secrets/empire.token
+chmod 600 $BASE_DIR/secrets/empire.token
+chmod 700 $BASE_DIR/secrets
+
+# === Step 5: Extract Files ===
+# Assuming ZIP is in current directory
+unzip ForgeOS-Master.zip -d $BASE_DIR
+cp -r ForgeOS-Master/* $BASE_DIR/
+rm -rf ForgeOS-Master
+
+# === Step 6: Install Dependencies ===
+cd $BASE_DIR
+npm install
+
+# === Step 7: Configure Docker ===
+cat > $BASE_DIR/docker/Dockerfile << 'EOL'
+FROM node:20-alpine
+
+WORKDIR /app
+COPY package*.json ./
+RUN npm install -g npm@10 && npm install
+COPY . .
+
+EXPOSE 5173 3000
+ENV NODE_ENV=development
+CMD ["npm", "run", "dev"]
+EOL
+
+cat > $BASE_DIR/docker-compose.yml << 'EOL'
+services:
+  forgeos:
+    build: ./docker
+    ports:
+      - "5173:5173"
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - ~/.npm:/root/.npm
+    environment:
+      - NODE_ENV=development
+      - EMPIRE_TOKEN_PATH=/app/secrets/empire.token
+    command: npm run dev
+EOL
+
+# === Step 8: Start Services ===
+docker-compose down
+docker-compose up --build -d
+
+# === Step 9: Print Access Information ===
+echo "
+🔥 ForgeOS Installation Complete! 🔥
+
+Access your system at:
+- Frontend: http://localhost:5173
+- API: http://localhost:3000
+
+Your empire token is stored in:
+$BASE_DIR/secrets/empire.token
+
+To restart the system:
+cd $BASE_DIR
+docker-compose up --build
+
+To stop the system:
+cd $BASE_DIR
+docker-compose down
+"

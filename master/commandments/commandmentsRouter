@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+import sys, subprocess, shlex
+
+commands = {
+  'forge start': './commandments/forgeStart',
+  'forge phone': './commandments/phoneDaemons',
+  'forge connect': './commandments/gitConnect',
+  'forge engines': './commandments/syncEngines',
+  'forge nos': './commandments/hyperNOS',
+  'forge purge': './commandments/killBloat',
+  'forge mirror': './commandments/soulMirror',
+  'forge ops': './commandments/musicForge',
+  'forge test': './commandments/visionForge',
+  'forge boot': './commandments/rebootForge',
+  'forge cloak': './commandments/forgeCloak',
+  'kill all': './commandments/killAll',
+  'operation die': './commandments/operationDie'
+}
+
+def normalize(text: str) -> str:
+  t = ' '.join(text.lower().strip().split())
+  # map long kill phrase → short router key
+  if t == 'i master phoenix command you to die':
+    return 'kill all'
+  if t.startswith('operation they'):
+    return 'operation die'
+  return t
+
+if len(sys.argv) < 2:
+    print('❌ No command provided.')
+    sys.exit(1)
+
+phrase = normalize(' '.join(sys.argv[1:]))
+cmd = commands.get(phrase)
+if cmd:
+    print(f'➡️ Routing to: {cmd}')
+    subprocess.run([cmd])
+else:
+    print(f'❌ Unknown commandment: {phrase}')

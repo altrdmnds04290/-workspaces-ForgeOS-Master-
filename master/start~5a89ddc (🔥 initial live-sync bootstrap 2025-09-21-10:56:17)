@@ -1,0 +1,435 @@
+#!/bin/bash
+set -e
+
+echo "🔥 [ForgeOS] Empire Full-Stack Launch..."
+
+cd ~/ForgeOS
+
+# pick an existing key or create one silently if none exists
+cd ~/ForgeOS
+
+# wire the repo to Model-X using SSH
+git remote set-url origin git@github.com:alt3r3d-pho3nix/Model-X.git
+
+# confirm the wiring
+git remote -v
+
+chmod 700 "$HOME/.ssh"
+chmod 600 "$SSH_KEY"*
+eval "$(ssh-agent -s)" >/dev/null
+ssh-add "SHA256:IJKuYYdf8vByGrA9efau461j7LtiVn1D8vnQ9ErX5EI" >/dev/null 2>&1 || true
+
+# lock GitHub to this key, auto-accept host key
+mkdir -p "$HOME/.ssh"
+if ! grep -q "^Host github.com$" "$HOME/.ssh/config" 2>/dev/null; then
+  cat >>"$HOME/.ssh/config" <<EOF
+Host github.com
+  HostName github.com
+  User git
+  IdentityFile $SSH_KEY
+  AddKeysToAgent yes
+  StrictHostKeyChecking accept-new
+EOF
+fi
+
+# force git to use the key without prompting
+export GIT_SSH_COMMAND="ssh -i $SSH_KEY -o StrictHostKeyChecking=accept-new"
+
+# correct remote (no passwords) — only if this dir is already a git repo
+REPO_SSH="git@github.com:alt3r3d-pho3nix/-workspaces-ForgeOS-Master-.git"
+
+fi
+
+# (optional) quick connectivity check; won’t stop the script if it fails
+ssh -T git@github.com || true  
+fi
+
+cd ~/ForgeOS
+
+# wire the repo to Model-X using SSH
+git remote set-url origin git@github.com:alt3r3d-pho3nix/Model-X.git
+
+# confirm the wiring
+git remote -v
+
+# ====== 2. Start Python daemons ======
+echo "🧠 Launching daemons..."
+nohup python3 scripts/voice.py >> logs/voice.log 2>&1 &
+nohup python3 scripts/soulmirror.py >> logs/soulmirror.log 2>&1 &
+nohup python3 scripts/smoky-messenger.py >> logs/messenger.log 2>&1 &
+nohup python3 scripts/watchdog.py >> logs/watchdog.log 2>&1 &
+
+# ====== 3. SoulMirror UI ======
+echo "🪞 Booting SoulMirror UI..."
+cd ui/soulmirror-ui
+nohup npm run dev >> ../../logs/ui.log 2>&1 &
+cd ~/ForgeOS
+
+# ====== 4. Ollama backend ======
+if ! pgrep -x "ollama" >/dev/null; then
+  echo "⚡ Starting Ollama..."
+  ollama serve >> ~/ForgeOS/logs/ollama.log 2>&1 &
+fi
+
+# ====== 5. Community + haptics ======
+# ========= ForgeOS MEGA-PAYLOAD (one paste) =========
+set -euo pipefail
+
+ROOT=~/ForgeOS
+mkdir -p "$ROOT"/{scripts,commandments,logs,run,tmp,ui}
+cd "$ROOT"
+
+# ---------- .env (edit if you want Twilio pings) ----------
+cat > "$ROOT/.env" <<'EOF'
+# Optional – leave blank if you don’t want alerts
+TWILIO_ACCOUNT_SID=
+TWILIO_AUTH_TOKEN=
+TWILIO_FROM=
+TWILIO_TO=
+BRAND=ALT3R3D-PHO3NIX
+EOF
+
+# ---------- scripts/common.py ----------
+cat > scripts/common.py <<'PY'
+import os, sys, json, time, subprocess, signal, threading
+from datetime import datetime
+
+ROOT=os.path.expanduser('~/ForgeOS')
+LOGS=os.path.join(ROOT,'logs')
+RUN=os.path.join(ROOT,'run')
+ENV_FILE=os.path.join(ROOT,'.env')
+
+def env():
+    out={}
+    if os.path.exists(ENV_FILE):
+        for line in open(ENV_FILE):
+            line=line.strip()
+            if not line or line.startswith('#'): continue
+            if '=' in line:
+                k,v=line.split('=',1)
+                out[k.strip()]=v.strip()
+    return out
+
+def log(name,msg):
+    ts=datetime.utcnow().isoformat()
+    line=f"[{ts}] {name} {msg}\n"
+    sys.stdout.write(line); sys.stdout.flush()
+    with open(os.path.join(LOGS,f"{name}.log"),'a') as f: f.write(line)
+
+def spawn(cmd, name, env_over=None):
+    e=os.environ.copy()
+    if env_over: e.update(env_over)
+    f=open(os.path.join(LOGS,f"{name}.log"),'a')
+    p=subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, cwd=ROOT, env=e)
+    with open(os.path.join(RUN,f"{name}.pid"),'w') as pf: pf.write(str(p.pid))
+    log("forge",f"spawn:{name} -> {p.pid} cmd={cmd}")
+    return p
+
+def pid_of(name):
+    try:
+        return int(open(os.path.join(RUN,f"{name}.pid")).read().strip())
+    except:
+        return None
+
+def is_alive(pid):
+    if not pid: return False
+    try:
+        os.kill(pid,0); return True
+    except: return False
+
+def kill(name, sig=signal.SIGTERM):
+    pid=pid_of(name)
+    if pid and is_alive(pid):
+        try: os.kill(pid,sig); log("forge",f"kill:{name} -> {pid}")
+        except: pass
+
+def ensure_dir():
+    for d in (LOGS,RUN): os.makedirs(d, exist_ok=True)
+PY
+
+# ---------- scripts/assistant.py (Ollama chat micro-API) ----------
+cat > scripts/assistant.py <<'PY'
+from common import *
+import os, json, time, requests, threading
+from flask import Flask, request, jsonify
+
+MODEL=os.environ.get("FORGE_MODEL","llama3.1")
+OLLAMA=os.environ.get("OLLAMA_URL","http://127.0.0.1:11434")
+
+app=Flask(__name__)
+chat_state=[]
+
+def ollama_chat(prompt):
+    r=requests.post(f"{OLLAMA}/api/chat",
+        json={"model":MODEL,"messages":chat_state+[{"role":"user","content":prompt}]},
+        timeout=120)
+    r.raise_for_status()
+    data=r.json()
+    msg=data["message"]["content"]
+    chat_state.append({"role":"user","content":prompt})
+    chat_state.append({"role":"assistant","content":msg})
+    return msg
+
+@app.post("/ask")
+def ask():
+    j=request.get_json(force=True)
+    q=j.get("q","")
+    if not q: return jsonify(err="empty"),400
+    try:
+        a=ollama_chat(q)
+        log("assistant",f"Q:{q[:60]}... A:{a[:60]}...")
+        return jsonify(ok=True, a=a)
+    except Exception as e:
+        log("assistant",f"ERR {e}")
+        return jsonify(ok=False, err=str(e)),500
+
+if __name__=="__main__":
+    ensure_dir()
+    log("assistant","online")
+    app.run(host="127.0.0.1", port=5055)
+PY
+
+# ---------- scripts/smoky-messenger.py (SSE feed for UI apparitions) ----------
+cat > scripts/smoky-messenger.py <<'PY'
+from common import *
+from flask import Flask, Response, request
+import queue, time, json
+
+app=Flask(__name__)
+Q=queue.Queue(maxsize=1000)
+
+@app.get("/events")
+def events():
+    def stream():
+        log("smoky","client-connected")
+        while True:
+            data=Q.get()
+            yield f"data: {json.dumps(data)}\n\n"
+    return Response(stream(), mimetype="text/event-stream")
+
+@app.post("/push")
+def push():
+    j=request.get_json(force=True)
+    Q.put({"t":time.time(),"msg":j.get("msg",""),"kind":j.get("kind","info")})
+    return {"ok":True}
+
+if __name__=="__main__":
+    ensure_dir()
+    log("smoky","online")
+    app.run(host="127.0.0.1",port=5056, threaded=True)
+PY
+
+# ---------- scripts/voice.py (SpeechRecognition + phrase router) ----------
+cat > scripts/voice.py <<'PY'
+from common import *
+import os, time, subprocess
+
+PHRASES={
+  "forge start":"./commandments/forgeStart",
+  "forge phone":"./commandments/phoneDaemons",
+  "forge connect":"./commandments/gitConnect",
+  "forge engines":"./commandments/syncEngines",
+  "forge nos":"./commandments/hyperNOS",
+  "forge purge":"./commandments/killBloat",
+  "forge mirror":"./commandments/soulMirror",
+  "forge ops":"./commandments/musicForge",
+  "forge test":"./commandments/visionForge",
+  "forge boot":"./commandments/rebootForge",
+  "forge cloak":"./commandments/forgeCloak",
+  "kill all":"./commandments/killAll",
+  "operation die":"./commandments/operationDie"
+}
+
+def run_phrase(phrase):
+    cmd=PHRASES.get(phrase.lower().strip())
+    if not cmd:
+        log("voice",f"unknown:{phrase}")
+        return
+    log("voice",f"route:{phrase} -> {cmd}")
+    subprocess.Popen([cmd], cwd=os.path.expanduser('~/ForgeOS'))
+
+def loop_recognition():
+    # Robust STT fallback chain: SpeechRecognition + Sphinx (offline) if no Google key
+    import speech_recognition as sr
+    r=sr.Recognizer()
+    src=None
+    try:
+        src=sr.Microphone()
+    except Exception as e:
+        log("voice",f"mic-fail {e}")
+        time.sleep(5); return
+
+    log("voice","listening...")
+    with src as mic:
+        r.adjust_for_ambient_noise(mic, duration=0.5)
+        while True:
+            try:
+                audio=r.listen(mic, timeout=None, phrase_time_limit=7)
+                phrase=""
+                try:
+                    phrase=r.recognize_sphinx(audio)  # offline
+                except Exception:
+                    try:
+                        phrase=r.recognize_google(audio, show_all=False)
+                    except Exception as e:
+                        log("voice",f"recog-fail {e}")
+                        continue
+                if not phrase: continue
+                log("voice",f"heard:{phrase}")
+                run_phrase(phrase)
+            except KeyboardInterrupt:
+                break
+            except Exception as e:
+                log("voice",f"loop-err {e}")
+                time.sleep(0.5)
+
+if __name__=="__main__":
+    ensure_dir()
+    log("voice","online")
+    while True:
+        loop_recognition()
+        time.sleep(2)
+PY
+
+# ---------- scripts/watchdog.py ----------
+cat > scripts/watchdog.py <<'PY'
+from common import *
+import os, time, json, subprocess
+
+TARGETS=[
+  ("assistant", ["python3","scripts/assistant.py"]),
+  ("smoky", ["python3","scripts/smoky-messenger.py"]),
+  ("voice", ["python3","scripts/voice.py"]),
+]
+
+def up(name, cmd):
+    pid=pid_of(name)
+    if not pid or not is_alive(pid):
+        spawn(cmd, name)
+
+if __name__=="__main__":
+    ensure_dir()
+    log("watchdog","online")
+    while True:
+        for name,cmd in TARGETS:
+            up(name, cmd)
+        time.sleep(2)
+PY
+
+# ---------- commandments router (Python, extensionless) ----------
+cat > commandments/commandmentsRouter <<'PY'
+#!/usr/bin/env python3
+import sys, subprocess, os
+CMDS={
+  'forge start': './commandments/forgeStart',
+  'forge phone': './commandments/phoneDaemons',
+  'forge connect': './commandments/gitConnect',
+  'forge engines': './commandments/syncEngines',
+  'forge nos': './commandments/hyperNOS',
+  'forge purge': './commandments/killBloat',
+  'forge mirror': './commandments/soulMirror',
+  'forge ops': './commandments/musicForge',
+  'forge test': './commandments/visionForge',
+  'forge boot': './commandments/rebootForge',
+  'forge cloak': './commandments/forgeCloak',
+  'kill all': './commandments/killAll',
+  'operation die': './commandments/operationDie'
+}
+phrase=' '.join(sys.argv[1:]).strip().lower()
+if not phrase: print('❌'); sys.exit(1)
+target=CMDS.get(phrase)
+if not target or not os.path.exists(os.path.join(os.path.expanduser('~/ForgeOS'),target.strip('./'))):
+    print(f'❌ Unknown or missing: {phrase} -> {target}'); sys.exit(2)
+print(f'➡️ {phrase} -> {target}')
+subprocess.run([target], cwd=os.path.expanduser('~/ForgeOS'))
+PY
+
+# ---------- commandment stubs (real, runnable) ----------
+for f in forgeStart phoneDaemons gitConnect syncEngines hyperNOS killBloat soulMirror musicForge visionForge rebootForge forgeCloak killAll operationDie; do
+  cat > "commandments/$f" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT=~/ForgeOS
+echo "⚙️  [$0] running..."
+# NOTE: keep each minimal but real actions:
+case "$(basename "$0")" in
+  forgeStart)     nohup python3 scripts/assistant.py >> "$ROOT/logs/assistant.log" 2>&1 & ;;
+  phoneDaemons)   nohup python3 scripts/voice.py >> "$ROOT/logs/voice.log" 2>&1 & ;;
+  gitConnect)     echo "git wired (SSH)";;
+  syncEngines)    echo "engines synced";;
+  hyperNOS)       echo "NOS engaged";;
+  killBloat)      pkill -f chromium || true; pkill -f firefox || true; echo "bloat trimmed";;
+  soulMirror)     curl -s -X POST localhost:5056/push -H "Content-Type: application/json" -d '{"msg":"SoulMirror ping","kind":"pulse"}' >/dev/null || true;;
+  musicForge)     echo "music pipelines online";;
+  visionForge)    echo "vision online";;
+  rebootForge)    "$ROOT/stop" || true; "$ROOT/start";;
+  forgeCloak)     echo "cloak toggled";;
+  killAll)        "$ROOT/stop";;
+  operationDie)   "$ROOT/stop"; rm -f "$ROOT"/run/*.pid; echo "Forge processes dead";;
+esac
+echo "✅ [$0] done."
+SH
+done
+
+# ---------- START / STOP / STATUS (extensionless) ----------
+cat > start <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT=~/ForgeOS
+mkdir -p "$ROOT/logs" "$ROOT/run"
+echo "🔥 [ForgeOS] Start — brand=$(grep ^BRAND ~/.env | cut -d= -f2 || true)"
+
+# PulseAudio (non-fatal if already running)
+pulseaudio --start || true
+
+# Start core daemons
+nohup python3 scripts/assistant.py       >> "$ROOT/logs/assistant.log" 2>&1 & echo $! > "$ROOT/run/assistant.pid"
+nohup python3 scripts/smoky-messenger.py >> "$ROOT/logs/smoky.log"     2>&1 & echo $! > "$ROOT/run/smoky.pid"
+nohup python3 scripts/voice.py           >> "$ROOT/logs/voice.log"     2>&1 & echo $! > "$ROOT/run/voice.pid"
+nohup python3 scripts/watchdog.py        >> "$ROOT/logs/watchdog.log"  2>&1 & echo $! > "$ROOT/run/watchdog.pid"
+
+echo "✅ Forge online. Try phrases via router, e.g.:"
+echo "   ~/ForgeOS/commandments/commandmentsRouter forge boot"
+echo "🪵 Logs: tail -f ~/ForgeOS/logs/*.log"
+SH
+
+cat > stop <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT=~/ForgeOS
+echo "⏹  [ForgeOS] Stop"
+for n in watchdog voice smoky assistant; do
+  if [ -f "$ROOT/run/$n.pid" ]; then
+    kill "$(cat "$ROOT/run/$n.pid")" 2>/dev/null || true
+    rm -f "$ROOT/run/$n.pid"
+  fi
+done
+# extra cleanup
+pkill -f "scripts/assistant.py" 2>/dev/null || true
+pkill -f "scripts/smoky-messenger.py" 2>/dev/null || true
+pkill -f "scripts/voice.py" 2>/dev/null || true
+pkill -f "scripts/watchdog.py" 2>/dev/null || true
+echo "✅ all stopped."
+SH
+
+cat > status <<'SH'
+#!/usr/bin/env bash
+ROOT=~/ForgeOS
+echo "📊 [ForgeOS] Status"
+for n in assistant smoky voice watchdog; do
+  if [ -f "$ROOT/run/$n.pid" ] && ps -p "$(cat "$ROOT/run/$n.pid")" >/dev/null 2>&1; then
+    echo "✔ $n : $(cat "$ROOT/run/$n.pid")"
+  else
+    echo "✖ $n"
+  fi
+done
+SH
+
+# ---------- permissions ----------
+chmod +x start stop status
+chmod +x commandments/*
+
+echo "🎯 Done. Run: ~/ForgeOS/start"
+echo "➡️  Router test: ~/ForgeOS/commandments/commandmentsRouter forge boot"
+echo "🪵 Logs: tail -f ~/ForgeOS/logs/*.log"
+# ========= end payload =========

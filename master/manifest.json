@@ -1,0 +1,10 @@
+{
+  "name": "ForgeOS",
+  "short_name": "ForgeOS",
+  "display": "standalone",
+  "start_url": ".",
+  "background_color": "#000000",
+  "theme_color": "#7e22ce",
+  "description": "ForgeOS immersive self-upgrading app",
+  "icons": []
+}

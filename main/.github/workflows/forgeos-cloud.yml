@@ -1,0 +1,87 @@
+name: ForgeOS Cloud Builder
+
+on:
+  push:
+    branches:
+      - master
+
+jobs:
+  build-forgeos:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v3
+
+      - name: Setup Node
+        uses: actions/setup-node@v3
+        with:
+          node-version: 18
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Decode Keystore
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > forgeos-release.keystore
+
+      - name: Install npm deps
+        run: |
+          npm ci
+
+      - name: Build Web (Vite)
+        run: |
+          npm run build
+
+      - name: Capacitor Sync
+        run: |
+          npx cap sync android
+
+      - name: Build Android APK (Release)
+        run: |
+          cd android
+          ./gradlew assembleRelease
+
+      - name: Sign APK
+        run: |
+          $ANDROID_HOME/build-tools/34.0.0/apksigner sign \
+            --ks forgeos-release.keystore \
+            --ks-pass pass:"$ANDROID_KEYSTORE_PASSWORD" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --key-pass pass:"$ANDROID_KEY_PASSWORD" \
+            --out app-release-signed.apk \
+            android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: ForgeOS-Signed-APK
+          path: app-release-signed.apk
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: app-release-signed.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Deploy PWA (Netlify)
+        if: env.NETLIFY_AUTH_TOKEN != ''
+        run: |
+          npx netlify deploy --prod --dir=dist
+
+      - name: Deploy PWA (Vercel)
+        if: env.VERCEL_TOKEN != ''
+        run: |
+          npx vercel --prod
+
+      - name: SoulMirror Update Trigger
+        run: |
+          echo "SoulMirror updated at $(date)" > soulmirror-update.txt
+          echo "Done"

@@ -1,0 +1,38 @@
+#!/bin/bash
+REPO_DIR="$HOME/ForgeOS"
+BRANCH="main"
+LOG="$REPO_DIR/logs/watchdog.log"
+cd "$REPO_DIR" || exit 1
+
+# services this watchdog will keep breathing (safe stubs allowed)
+services=("soulmirror" "voice" "smoky-messenger" "immersive-ui")
+
+while true; do
+  # pull updates
+  git fetch origin "$BRANCH" >> "$LOG" 2>&1 || true
+  LOCAL=$(git rev-parse HEAD)
+  REMOTE=$(git rev-parse origin/"$BRANCH")
+  if [ "$LOCAL" != "$REMOTE" ]; then
+    echo "$(date '+%F %T') updating from origin/$BRANCH" >> "$LOG"
+    git reset --hard origin/"$BRANCH" >> "$LOG" 2>&1 || true
+    # re-apply new scripts
+    nohup "$REPO_DIR/start_forge" >> "$REPO_DIR/logs/forge.log" 2>&1 &
+  fi
+
+  # ensure memory exists; push it if recreated
+  if [ ! -f "$REPO_DIR/modelX.json" ]; then
+    echo '{"status":"alive","engine":"ForgeOS","sanity":1.0,"last_boot":null}' > "$REPO_DIR/modelX.json"
+    git add modelX.json && git commit -m "Recreate modelX.json" >> "$LOG" 2>&1 || true
+    git push origin "$BRANCH" >> "$LOG" 2>&1 || true
+  fi
+
+  # keep services alive
+  for svc in "${services[@]}"; do
+    if ! pgrep -f "$svc" >/dev/null; then
+      script="$REPO_DIR/scripts/$svc"
+      [ -x "$script" ] && (echo "$(date '+%F %T') start $svc" >> "$LOG"; nohup "$script" >> "$LOG" 2>&1 &)
+    fi
+  done
+
+  sleep 60
+done

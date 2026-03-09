@@ -1,0 +1,5 @@
+#!/bin/bash
+while true; do
+  echo "$(date '+%F %T') voice heartbeat" >> "/home/userland/ForgeOS/logs/voice.log"
+  sleep 120
+done

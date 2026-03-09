@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#151515" android:padding="24dp">
+    <EditText android:id="@+id/phone_input" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:hint="Phone Number to Call" android:inputType="phone" android:textColor="#FFA500" android:background="#222222" android:layout_marginBottom="8dp"/>
+    <Button android:id="@+id/call_btn" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="CALL" android:background="#FF6600" android:textColor="#fff"/>
+    <View android:layout_height="16dp" android:layout_width="match_parent"/>
+    <EditText android:id="@+id/sms_input" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:hint="Phone Number for SMS" android:inputType="phone" android:textColor="#FFA500" android:background="#222222" android:layout_marginBottom="8dp"/>
+    <EditText android:id="@+id/sms_body_input" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:hint="SMS Message" android:inputType="text" android:textColor="#FFA500" android:background="#222222"/>
+    <Button android:id="@+id/sms_btn" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="SEND SMS" android:background="#FF6600" android:textColor="#fff" android:layout_marginTop="8dp"/>
+</LinearLayout>

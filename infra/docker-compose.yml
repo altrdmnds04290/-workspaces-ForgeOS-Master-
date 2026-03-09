@@ -1,0 +1,89 @@
+# Phoenix-Forge Local Development Stack
+version: '3.8'
+
+services:
+  # The central nervous system
+  api:
+    build:
+      context: ../api
+    container_name: pf-api
+    ports:
+      - "3000:3000"
+    volumes:
+      - ../api:/app
+      - /app/node_modules
+      - $HOME/workspaces/pwa-soulmirror/secrets:/secrets:ro
+    environment:
+      - PORT=3000
+      - EMPIRE_TOKEN_PATH=/secrets/empire.token
+      - BACKENDS_IMAGE=http://pf-image:8080
+      - BACKENDS_MUSIC=http://pf-music:8080
+      - BACKENDS_VIDEO=http://pf-video:8080
+      - BACKENDS_LLM=http://pf-llm:8080
+      - BACKENDS_RAG=http://pf-rag:8080
+      - ALLOW_GEMINI=false
+    depends_on:
+      - image
+      - music
+      - video
+      - llm
+      - rag
+    command: pnpm run dev
+
+  # Generator Stubs (replace with real services)
+  # These are lightweight mocks for local UI/API dev.
+  image:
+    build: { context: ../image }
+    container_name: pf-image
+    volumes: ['./data/image:/data/artifacts']
+  music:
+    build: { context: ../music }
+    container_name: pf-music
+    volumes: ['./data/music:/data/artifacts']
+  video:
+    build: { context: ../video }
+    container_name: pf-video
+    volumes: ['./data/video:/data/artifacts']
+  llm:
+    build: { context: ../llm }
+    container_name: pf-llm
+    depends_on: { ollama: { condition: service_healthy } }
+    volumes: ['./data/llm:/data/artifacts']
+  rag:
+    build: { context: ../rag }
+    container_name: pf-rag
+    depends_on: { qdrant: { condition: service_healthy } }
+    volumes: ['./data/rag:/data/artifacts']
+
+  # Real Dependencies
+  ollama:
+    image: ollama/ollama
+    container_name: pf-ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    ports:
+      - "11434:11434"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/"]
+      interval: 5s
+      timeout: 10s
+      retries: 3
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: pf-qdrant
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:6333/"]
+      interval: 5s
+      timeout: 10s
+      retries: 3
+    
+volumes:
+  ollama_data:
+  qdrant_data:
+  data:
+

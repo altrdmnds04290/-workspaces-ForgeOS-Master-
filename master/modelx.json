@@ -1,0 +1,37 @@
+{
+  "memory_model": "Model X",
+  "active_brand": "ALT3R3D-PHO3NIX",
+  "ten_commandments": {
+    "1": "forge start",
+    "2": "forge phone",
+    "3": "forge connect",
+    "4": "forge engines",
+    "5": "forge nos",
+    "6": "forge purge",
+    "7": "forge mirror",
+    "8": "forge ops",
+    "9": "forge test",
+    "10": "forge boot"
+  },
+  "kill_phrases": {
+    "kill_all": "I Master Phoenix command you to die",
+    "operation_die": "operation they're coming for us"
+  },
+  "soulmirror_states": {
+    "Hive": "humor/chaos/high energy",
+    "Forge": "pain/fire/rebirth",
+    "Essence": "peace/love/grounding"
+  },
+  "autocommit": {
+    "enabled": true,
+    "file": "modelx.json",
+    "interval_sec": 300,
+    "repo": "alt3r3d-pho3nix/-workspaces-ForgeOS-Master-",
+    "branch": "main"
+  },
+  "notifications": {
+    "morning": "ForgeOS online ✅",
+    "night": "ForgeOS secure 🌙",
+    "alert": "⚠️ System anomaly detected!"
+  }
+}

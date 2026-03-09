@@ -1,0 +1,5 @@
+🐺 ForgeOS Watchdog active...
+From github.com:alt3r3d-pho3nix/-workspaces-ForgeOS-Master-
+ * branch            master     -> FETCH_HEAD
+Already up to date.
+python3: can't open file '/home/userland/scripts/watchdog.py': [Errno 2] No such file or directory

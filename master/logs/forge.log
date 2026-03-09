@@ -1,0 +1,71 @@
+nohup: ignoring input
+From github.com:alt3r3d-pho3nix/-workspaces-ForgeOS-Master-
+ * branch            main       -> FETCH_HEAD
+HEAD is now at 06f3451 ForgeOS auto-sync: 2025-09-21 03:48:42
+2025-09-21 03:48:56 ForgeOS boot
+🚀 ForgeOS Booting...
+🔄 Pulling latest ForgeOS...
+🔄 Adding changes...
+ForgeOS: online
+💬 Committing...
+[main 92cfb96] ForgeOS auto-sync 2025-09-21_03:48:56
+ 6 files changed, 67 insertions(+)
+ create mode 100755 forge_watchdog
+ create mode 100644 logs/forge.log
+ create mode 100755 scripts/immersive-ui
+ create mode 100755 scripts/smoky-messenger
+ create mode 100755 scripts/soulmirror
+ create mode 100755 scripts/voice
+⬇️ Pulling latest...
+error: cannot pull with rebase: You have unstaged changes.
+error: please commit or stash them.
+⬆️ Pushing to GitHub...
+From github.com:alt3r3d-pho3nix/-workspaces-ForgeOS-Master-
+ * branch            main       -> FETCH_HEAD
+warning: fetch updated the current branch head.
+fast-forwarding your working tree from
+commit 06f34515ca03a3d6946a9d2df8c08c6035ac0817.
+error: The following untracked working tree files would be overwritten by merge:
+	forge_watchdog
+	logs/forge.log
+	scripts/immersive-ui
+	scripts/smoky-messenger
+	scripts/soulmirror
+	scripts/voice
+Please move or remove them before you merge.
+Aborting
+fatal: Cannot fast-forward your working tree.
+After making sure that you saved anything precious from
+$ git diff 06f34515ca03a3d6946a9d2df8c08c6035ac0817
+output, run
+$ git reset --hard
+to recover.
+⚠️ No changes to pull.
+To github.com:alt3r3d-pho3nix/-workspaces-ForgeOS-Master-.git
+   06f3451..92cfb96  main -> main
+✅ ForgeOS sync complete.
+🔄 Adding changes...
+💬 Committing...
+[main 5296474] ForgeOS boot sync
+ 3 files changed, 44 insertions(+)
+ create mode 100644 logs/voice.log
+ create mode 100644 logs/watchdog.log
+⬇️ Pulling latest...
+error: cannot pull with rebase: You have unstaged changes.
+error: please commit or stash them.
+⬆️ Pushing to GitHub...
+To github.com:alt3r3d-pho3nix/-workspaces-ForgeOS-Master-.git
+   92cfb96..5296474  main -> main
+✅ ForgeOS sync complete.
+🪞 Running SoulMirror sanity...
+🔥 Active brand: ALT3R3D-PHO3NIX
+SoulMirror rules: [
+  'Hive = humor/chaos/high energy',
+  'Forge = pain/fire/rebirth',
+  'Essence = peace/love/grounding'
+]
+📡 AutoCommit Daemon launched...
+✅ ForgeOS Boot Complete.
+python3: can't open file '/home/userland/-workspaces-ForgeOS-Master/autoCommitDaemon.py': [Errno 2] No such file or directory
+🧠 Loading Model X
+2025-09-21 04:47:29 ✅ ForgeOS Boot Complete

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -e
+
+# ── 0. env ──────────────────────────────────────
+export BLUEPRINT="$HOME/ForgeOS/modelX.json"
+export PA_SOURCE="${PA_SOURCE:-0}"          # change if arecord -l shows a different mic
+export WHISPER_LANG="en"
+export APPARITION_PORT=5051
+
+LOGDIR="$HOME/ForgeOS/logs"
+mkdir -p "$LOGDIR"
+
+# ── 1. Socket-IO gateway ───────────────────────
+if ! pgrep -f "apparition_server.py" >/dev/null; then
+  python3 scripts/apparition_server.py >>"$LOGDIR/apparition.log" 2>&1 &
+fi
+
+# ── 2. Voice recogniser  ───────────────────────
+if ! pgrep -f "voice.py" >/dev/null; then
+  python3 voice/voice.py >>"$LOGDIR/voice.log" 2>&1 &
+fi
+
+# ── 3. Watchdog / blueprint dispatcher ────────
+if ! pgrep -f "watchdog.py" >/dev/null; then
+  python3 scripts/watchdog.py >>"$LOGDIR/watchdog.log" 2>&1 &
+fi
+
+echo "✅ ForgeOS stack running.
+- voice → ws://localhost:${APPARITION_PORT}
+- UI    → cd ui/soulmirror-ui && nvm use 20 && npm run dev -- --host 0.0.0.0"

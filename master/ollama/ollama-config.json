@@ -1,0 +1,12 @@
+{
+  "allow_all": true,
+  "models": [
+    "llama2",
+    "llama3",
+    "custom-forge"
+  ],
+  "policies": {
+    "upgrade": "local",
+    "patch": "trusted"
+  }
+}
